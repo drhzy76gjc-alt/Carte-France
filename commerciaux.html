@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Départements ⇄ Commerciaux</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; margin: 0; }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 14px; }
+    h1 { margin: 0 0 12px 0; font-size: 18px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border: 1px solid #ddd; padding: 8px; font-size: 13px; text-align: left; }
+    th { background: #f6f6f6; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
+    textarea { width: 100%; min-height: 140px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Associer départements ⇄ commerciaux</h1>
+    <div class="note">
+      Ces affectations sont stockées dans votre navigateur (<code>localStorage</code>) et utilisées par la carte.
+    </div>
+
+    <div class="row">
+      <button id="save">Enregistrer</button>
+      <button id="reset" class="danger">Tout effacer</button>
+      <a class="linkbtn" href="index.html" target="_blank" rel="noopener">Ouvrir la carte</a>
+    </div>
+
+    <table id="tbl">
+      <thead><tr><th>Département</th><th>Commercial</th></tr></thead>
+      <tbody></tbody>
+    </table>
+
+    <h2 style="font-size:15px;margin:16px 0 8px;">Export / Import</h2>
+    <div class="row">
+      <button id="export">Exporter JSON</button>
+      <button id="import">Importer JSON</button>
+    </div>
+    <textarea id="json" placeholder="Ici le JSON exporté/importé…"></textarea>
+
+    <div id="msg" class="status"></div>
+  </div>
+
+<script>
+const STORE_URL = "data/stores.json";
+const COMM_URL = "data/commercials.json";
+const ASSIGN_KEY = "deptAssignments_v1";
+
+const $ = (id) => document.getElementById(id);
+
+function loadAssignments() {
+  try { return JSON.parse(localStorage.getItem(ASSIGN_KEY) || "{}"); } catch { return {}; }
+}
+function saveAssignments(obj) {
+  localStorage.setItem(ASSIGN_KEY, JSON.stringify(obj));
+}
+
+async function fetchJson(url) {
+  const r = await fetch(url, { cache: "no-store" });
+  if (!r.ok) throw new Error(url + " HTTP " + r.status);
+  return await r.json();
+}
+
+function uniqueSorted(arr) {
+  return Array.from(new Set(arr)).sort((a,b)=>a.localeCompare(b, "fr", { numeric:true }));
+}
+
+async function main() {
+  const stores = await fetchJson(STORE_URL);
+  const commercials = await fetchJson(COMM_URL);
+  const depts = uniqueSorted(stores.map(s => s.dept).filter(Boolean));
+  const current = loadAssignments();
+
+  const tbody = document.querySelector("#tbl tbody");
+  tbody.innerHTML = "";
+
+  for (const d of depts) {
+    const tr = document.createElement("tr");
+    const tdD = document.createElement("td"); tdD.textContent = d;
+
+    const tdS = document.createElement("td");
+    const sel = document.createElement("select");
+    const opt0 = document.createElement("option");
+    opt0.value = ""; opt0.textContent = "—";
+    sel.appendChild(opt0);
+    for (const c of commercials) {
+      const o = document.createElement("option");
+      o.value = c; o.textContent = c;
+      sel.appendChild(o);
+    }
+    sel.value = current[d] || "";
+    sel.dataset.dept = d;
+    tdS.appendChild(sel);
+
+    tr.appendChild(tdD);
+    tr.appendChild(tdS);
+    tbody.appendChild(tr);
+  }
+
+  $("save").addEventListener("click", () => {
+    const obj = {};
+    document.querySelectorAll("#tbl select").forEach(sel => {
+      const d = sel.dataset.dept;
+      const v = sel.value || "";
+      if (v) obj[d] = v;
+    });
+    saveAssignments(obj);
+    $("msg").textContent = "Enregistré.";
+  });
+
+  $("reset").addEventListener("click", () => {
+    localStorage.removeItem(ASSIGN_KEY);
+    location.reload();
+  });
+
+  $("export").addEventListener("click", () => {
+    const obj = loadAssignments();
+    $("json").value = JSON.stringify(obj, null, 2);
+    $("msg").textContent = "Export prêt.";
+  });
+
+  $("import").addEventListener("click", () => {
+    try {
+      const obj = JSON.parse($("json").value || "{}");
+      if (typeof obj !== "object" || Array.isArray(obj)) throw new Error("JSON invalide");
+      saveAssignments(obj);
+      $("msg").textContent = "Import OK. Recharge la page.";
+    } catch (e) {
+      $("msg").textContent = "Erreur import: " + e.message;
+    }
+  });
+
+  $("msg").textContent = "Prêt.";
+}
+
+main().catch(e => {
+  console.error(e);
+  $("msg").textContent = "Erreur: " + e.message;
+});
+</script>
+</body>
+</html>
